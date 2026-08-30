@@ -31,6 +31,8 @@ import (
 	"github.com/google/ax/proto"
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 var (
@@ -191,7 +193,7 @@ func execLoop(ctx context.Context, id string, harnessID string, agentConfig []by
 		cancel()
 
 		if err != nil {
-			if errors.Is(err, context.Canceled) {
+			if isCanceled(err) {
 				fmt.Println("Request canceled.")
 				inputs = nil
 				continue
@@ -270,7 +272,7 @@ func execLoop(ctx context.Context, id string, harnessID string, agentConfig []by
 				cancel()
 
 				if err != nil {
-					if errors.Is(err, context.Canceled) {
+					if isCanceled(err) {
 						fmt.Println("Request canceled.")
 						inputs = nil
 						break
@@ -457,6 +459,21 @@ func promptUser(d *internal.Display, input string, agentConfig []byte) (string, 
 		}
 		return input, agentConfig, false, nil
 	}
+}
+
+// isCanceled reports whether err represents a user/request cancellation.
+//
+// Canceling a gRPC stream context typically surfaces as a status error with
+// codes.Canceled. That error does not satisfy errors.Is(err, context.Canceled)
+// once wrapped with fmt.Errorf("%w"), so the CLI must also check status.Code.
+func isCanceled(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.Canceled) {
+		return true
+	}
+	return status.Code(err) == codes.Canceled
 }
 
 // InterruptHandler encapsulates the cancellation and signal handling state.
